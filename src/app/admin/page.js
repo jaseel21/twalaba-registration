@@ -8,6 +8,9 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [uniqueZones, setUniqueZones] = useState(['All']);
   const [filters, setFilters] = useState({ search: '', zone: 'All' });
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editingRegistration, setEditingRegistration] = useState(null);
+  const [editForm, setEditForm] = useState({ fullName: '', phone: '', institutionName: '', institutionPlace: '', institutionZone: '' });
   const router = useRouter();
 
   useEffect(() => {
@@ -52,6 +55,63 @@ export default function AdminPage() {
 
   const handleClearFilters = () => {
     setFilters({ search: '', zone: 'All' });
+  };
+
+  
+
+  const openEdit = (reg) => {
+    setEditingRegistration(reg);
+    setEditForm({
+      fullName: reg.fullName || '',
+      phone: reg.phone || '',
+      institutionName: reg.institutionName || '',
+      institutionPlace: reg.institutionPlace || '',
+      institutionZone: reg.institutionZone || '',
+    });
+    setIsEditOpen(true);
+  };
+
+  const closeEdit = () => {
+    setIsEditOpen(false);
+    setEditingRegistration(null);
+  };
+
+  const handleEditChange = (e) => {
+    const { name, value } = e.target;
+    setEditForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const submitEdit = async (e) => {
+    e.preventDefault();
+    if (!editingRegistration?._id) return;
+    try {
+      const res = await fetch(`/api/registrations/${editingRegistration._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editForm),
+      });
+      if (!res.ok) throw new Error('Failed to update');
+      const updated = await res.json();
+      setRegistrations((prev) => prev.map((r) => (r._id === updated._id ? updated : r)));
+      closeEdit();
+    } catch (err) {
+      console.error('Update failed:', err);
+      alert('Failed to update registration');
+    }
+  };
+
+  const deleteRegistration = async (reg) => {
+    if (!reg?._id) return;
+    const confirmed = window.confirm(`Delete registration for ${reg.fullName}?`);
+    if (!confirmed) return;
+    try {
+      const res = await fetch(`/api/registrations/${reg._id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Failed to delete');
+      setRegistrations((prev) => prev.filter((r) => r._id !== reg._id));
+    } catch (err) {
+      console.error('Delete failed:', err);
+      alert('Failed to delete registration');
+    }
   };
 
   const filteredRegistrations = useMemo(() => {
@@ -176,7 +236,17 @@ export default function AdminPage() {
           </p>
         </div>
 
-        {/* Table Card */}
+        {/* Quick Links */}
+        <div className="mb-6 flex justify-end">
+          <button
+            onClick={() => router.push('/admin/limits')}
+            className="bg-gradient-to-r from-gray-700 to-gray-800 hover:from-gray-800 hover:to-black text-white font-semibold py-2 px-4 rounded-xl shadow-lg"
+          >
+            Open Zone Limits
+          </button>
+        </div>
+
+        {/* Registrations Table */}
         <div className="bg-white/80 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/20 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
@@ -188,6 +258,7 @@ export default function AdminPage() {
                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Place</th>
                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Zone</th>
                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Date</th>
+                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
@@ -200,11 +271,27 @@ export default function AdminPage() {
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{reg.institutionPlace}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-red-600">{reg.institutionZone}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(reg.createdAt).toLocaleDateString()}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => openEdit(reg)}
+                            className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-1.5 px-3 rounded-lg shadow-sm transition-all"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => deleteRegistration(reg)}
+                            className="bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white font-semibold py-1.5 px-3 rounded-lg shadow-sm transition-all"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
+                    <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
                       No registrations found matching the filters.
                     </td>
                   </tr>
@@ -213,6 +300,8 @@ export default function AdminPage() {
             </table>
           </div>
         </div>
+
+        {/* Limits moved to dedicated page */}
 
         {/* Refresh Button */}
         <div className="text-center mt-6">
@@ -227,7 +316,7 @@ export default function AdminPage() {
         {/* Footer */}
         <div className="text-center mt-8">
           <p className="text-xs text-gray-500">
-            © 2025 Zone Registration System. All rights reserved.
+            © 2025 Twalaba conference Registration System. All rights reserved.
           </p>
         </div>
       </div>
@@ -255,6 +344,47 @@ export default function AdminPage() {
           animation-delay: 4s;
         }
       `}</style>
+
+      {isEditOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-bold text-gray-900">Edit Registration</h2>
+              <button onClick={closeEdit} className="text-gray-500 hover:text-gray-700">✕</button>
+            </div>
+            <form onSubmit={submitEdit} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+                <input name="fullName" value={editForm.fullName} onChange={handleEditChange} className="w-full border-2 border-gray-200 rounded-xl px-3 py-2 focus:outline-none focus:border-red-500" required />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+                <input name="phone" value={editForm.phone} onChange={handleEditChange} className="w-full border-2 border-gray-200 rounded-xl px-3 py-2 focus:outline-none focus:border-red-500" required />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Institution</label>
+                <input name="institutionName" value={editForm.institutionName} onChange={handleEditChange} className="w-full border-2 border-gray-200 rounded-xl px-3 py-2 focus:outline-none focus:border-red-500" required />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Place</label>
+                <input name="institutionPlace" value={editForm.institutionPlace} onChange={handleEditChange} className="w-full border-2 border-gray-200 rounded-xl px-3 py-2 focus:outline-none focus:border-red-500" required />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Zone</label>
+                <select name="institutionZone" value={editForm.institutionZone} onChange={handleEditChange} className="w-full border-2 border-gray-200 rounded-xl px-3 py-2 focus:outline-none focus:border-red-500" required>
+                  {uniqueZones.filter((z) => z !== 'All').map((zone) => (
+                    <option key={zone} value={zone}>{zone}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2 flex justify-end gap-3 mt-2">
+                <button type="button" onClick={closeEdit} className="px-4 py-2 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50">Cancel</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-gradient-to-r from-red-600 to-pink-600 text-white font-semibold hover:from-red-700 hover:to-pink-700">Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

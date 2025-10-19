@@ -365,7 +365,7 @@ export default function RegisterPage() {
 
         {/* Footer */}
         <div className="text-center mt-6">
-          <p className="text-gray-500 text-sm">© 2024 Zone Registration System. All rights reserved.</p>
+          <p className="text-gray-500 text-sm">© 2025 Twalaba conference  Registration System. All rights reserved.</p>
         </div>
       </div>
     </div>

@@ -215,7 +215,7 @@ export default function LoginPage() {
         {/* Additional Info */}
         <div className="text-center">
           <p className="text-xs text-gray-500">
-            © 2024 Zone Registration System. All rights reserved.
+            © 2025 Twalaba conference Registration  System. All rights reserved.
           </p>
         </div>
       </div>
