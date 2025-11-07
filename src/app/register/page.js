@@ -1,7 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { zoneLimits } from '../../lib/zones';
 
 export default function RegisterPage() {
   const [formData, setFormData] = useState({
@@ -38,12 +37,13 @@ export default function RegisterPage() {
           const res = await fetch(`/api/count?zone=${encodeURIComponent(user.username)}`);
           const data = await res.json();
           if (res.ok) {
-            const limit = zoneLimits[user.username] || 0;
-            setAvailableSlots(limit - data.count);
+            const limit = data.limit || 0;
+            const count = data.count || 0;
+            setAvailableSlots(data.remaining || Math.max(0, limit - count));
             setTotalSlots(limit);
           }
         } catch (err) {
-          console.error('Failed to fetch count');
+          console.error('Failed to fetch count:', err);
         }
       };
       fetchCount();
@@ -75,11 +75,15 @@ export default function RegisterPage() {
           institutionZone: user.username 
         });
         
-        // Refresh count after success
+        // Refresh count and limit after success
         const newRes = await fetch(`/api/count?zone=${encodeURIComponent(user.username)}`);
         const newData = await newRes.json();
-        const limit = zoneLimits[user.username] || 0;
-        setAvailableSlots(limit - newData.count);
+        if (newRes.ok) {
+          const limit = newData.limit || 0;
+          const count = newData.count || 0;
+          setAvailableSlots(newData.remaining || Math.max(0, limit - count));
+          setTotalSlots(limit);
+        }
       } else {
         setError(data.error || 'Submission failed');
       }

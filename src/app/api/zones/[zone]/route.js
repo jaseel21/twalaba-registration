@@ -8,16 +8,19 @@ export async function PUT(request, { params }) {
     const { limit } = await request.json();
     const parsed = Number(limit);
     if (!Number.isFinite(parsed) || parsed < 0) {
-      return NextResponse.json({ error: 'Invalid limit' }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid limit. Must be a number greater than or equal to 0.' }, { status: 400 });
     }
+    // Decode the zone name from URL
+    const zoneName = decodeURIComponent(params.zone);
     const updated = await ZoneLimit.findOneAndUpdate(
-      { zone: params.zone },
+      { zone: zoneName },
       { $set: { limit: parsed } },
       { upsert: true, new: true }
     );
     return NextResponse.json({ zone: updated.zone, limit: updated.limit });
   } catch (error) {
-    return NextResponse.json({ error: 'Server error' }, { status: 500 });
+    console.error('Error updating zone limit:', error);
+    return NextResponse.json({ error: error.message || 'Server error' }, { status: 500 });
   }
 }
 

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 export default function LimitsPage() {
   const [zoneRows, setZoneRows] = useState([]);
   const [zonesLoading, setZonesLoading] = useState(true);
+  const [editingLimits, setEditingLimits] = useState({});
   const router = useRouter();
 
   useEffect(() => {
@@ -23,6 +24,12 @@ export default function LimitsPage() {
       const res = await fetch('/api/zones');
       const data = await res.json();
       setZoneRows(data);
+      // Initialize editing limits with current limits
+      const initialLimits = {};
+      data.forEach((z) => {
+        initialLimits[z.zone] = z.limit;
+      });
+      setEditingLimits(initialLimits);
     } catch (e) {
       console.error('Failed to fetch zones', e);
     } finally {
@@ -31,19 +38,34 @@ export default function LimitsPage() {
   };
 
   const updateZoneLimit = async (zone, newLimit) => {
+    const limitValue = Number(newLimit);
+    if (isNaN(limitValue) || limitValue < 0) {
+      alert('Please enter a valid number (0 or greater)');
+      return;
+    }
+
     try {
       const res = await fetch(`/api/zones/${encodeURIComponent(zone)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ limit: Number(newLimit) }),
+        body: JSON.stringify({ limit: limitValue }),
       });
-      if (!res.ok) throw new Error('Failed to update limit');
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to update limit');
+      }
       const updated = await res.json();
       setZoneRows((prev) => prev.map((z) => (z.zone === updated.zone ? { ...z, limit: updated.limit, remaining: Math.max(0, updated.limit - (z.count || 0)) } : z)));
+      setEditingLimits((prev) => ({ ...prev, [zone]: updated.limit }));
+      alert(`Successfully updated limit for ${zone} to ${updated.limit}`);
     } catch (e) {
       console.error('Update limit failed', e);
-      alert('Failed to update limit');
+      alert(`Failed to update limit: ${e.message}`);
     }
+  };
+
+  const handleLimitChange = (zone, value) => {
+    setEditingLimits((prev) => ({ ...prev, [zone]: value }));
   };
 
   return (
@@ -76,34 +98,44 @@ export default function LimitsPage() {
                 {zonesLoading ? (
                   <tr><td colSpan={5} className="px-6 py-6 text-center text-gray-500">Loading zones...</td></tr>
                 ) : zoneRows.length > 0 ? (
-                  zoneRows.map((z) => (
-                    <tr key={z.zone} className="hover:bg-gray-50">
-                      <td className="px-6 py-3 text-sm font-medium text-gray-900">{z.zone}</td>
-                      <td className="px-6 py-3 text-sm text-gray-900">{z.count}</td>
-                      <td className="px-6 py-3 text-sm text-gray-900">
-                        <input
-                          type="number"
-                          min={0}
-                          defaultValue={z.limit}
-                          onBlur={(e) => {
-                            const val = e.target.value;
-                            if (val === '' || Number(val) === z.limit) return;
-                            updateZoneLimit(z.zone, Number(val));
-                          }}
-                          className="w-28 border-2 border-gray-200 rounded-xl px-3 py-1 focus:outline-none focus:border-red-500"
-                        />
-                      </td>
-                      <td className="px-6 py-3 text-sm text-gray-900">{z.remaining}</td>
-                      <td className="px-6 py-3 text-sm">
-                        <button
-                          onClick={() => updateZoneLimit(z.zone, (document.activeElement && document.activeElement.value) || z.limit)}
-                          className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-1.5 px-3 rounded-lg shadow-sm"
-                        >
-                          Save
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                  zoneRows.map((z) => {
+                    const currentEditValue = editingLimits[z.zone] !== undefined ? editingLimits[z.zone] : z.limit;
+                    const hasChanged = currentEditValue !== z.limit;
+                    return (
+                      <tr key={z.zone} className="hover:bg-gray-50">
+                        <td className="px-6 py-3 text-sm font-medium text-gray-900">{z.zone}</td>
+                        <td className="px-6 py-3 text-sm text-gray-900">{z.count}</td>
+                        <td className="px-6 py-3 text-sm text-gray-900">
+                          <input
+                            type="number"
+                            min={0}
+                            value={currentEditValue}
+                            onChange={(e) => handleLimitChange(z.zone, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                updateZoneLimit(z.zone, e.target.value);
+                              }
+                            }}
+                            className="w-28 border-2 border-gray-200 rounded-xl px-3 py-1 focus:outline-none focus:border-red-500"
+                          />
+                        </td>
+                        <td className="px-6 py-3 text-sm text-gray-900">{Math.max(0, currentEditValue - (z.count || 0))}</td>
+                        <td className="px-6 py-3 text-sm">
+                          <button
+                            onClick={() => updateZoneLimit(z.zone, currentEditValue)}
+                            disabled={!hasChanged}
+                            className={`font-semibold py-1.5 px-3 rounded-lg shadow-sm transition-all ${
+                              hasChanged
+                                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white cursor-pointer'
+                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            }`}
+                          >
+                            Save
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 ) : (
                   <tr><td colSpan={5} className="px-6 py-6 text-center text-gray-500">No zones found.</td></tr>
                 )}

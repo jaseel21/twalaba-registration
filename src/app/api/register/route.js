@@ -9,15 +9,17 @@ export async function POST(request) {
   try {
     const { fullName, phone, institutionName, institutionPlace, institutionZone, userId } = await request.json();
     
-    // Validate zone exists in seed list
-    if (!zoneLimits[institutionZone]) {
+    // Resolve limit from DB first (fallback to seed if missing)
+    let effectiveLimit = null;
+    const limitDoc = await ZoneLimit.findOne({ zone: institutionZone });
+    if (limitDoc) {
+      effectiveLimit = limitDoc.limit;
+    } else if (zoneLimits[institutionZone]) {
+      // Fallback to seed if not in DB
+      effectiveLimit = zoneLimits[institutionZone];
+    } else {
       return NextResponse.json({ error: 'Invalid institution zone. Please enter a valid zone.' }, { status: 400 });
     }
-
-    // Resolve limit from DB (fallback to seed if missing)
-    let effectiveLimit = zoneLimits[institutionZone];
-    const limitDoc = await ZoneLimit.findOne({ zone: institutionZone });
-    if (limitDoc) effectiveLimit = limitDoc.limit;
 
     // Check limit
     const count = await Registration.countDocuments({ institutionZone });
