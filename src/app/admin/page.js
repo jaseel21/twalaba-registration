@@ -57,6 +57,132 @@ export default function AdminPage() {
     setFilters({ search: '', zone: 'All' });
   };
 
+  const exportToPDF = async () => {
+    if (filteredRegistrations.length === 0) {
+      alert('No data to export. Please apply filters to get registrations.');
+      return;
+    }
+
+    try {
+      // Dynamic import for Next.js client components
+      const { default: jsPDF } = await import('jspdf');
+      await import('jspdf-autotable');
+
+      const doc = new jsPDF();
+      const pageWidth = doc.internal.pageSize.getWidth();
+      
+      // Title - Centered
+      doc.setFontSize(18);
+      doc.setTextColor(0, 0, 0); // Black color
+      doc.text('Twalaba Conference - Registration Report', pageWidth / 2, 20, { align: 'center' });
+      
+      // Filter information - Centered
+      doc.setFontSize(11);
+      doc.setTextColor(0, 0, 0); // Black color
+      const filterInfo = [];
+      if (filters.zone !== 'All') {
+        filterInfo.push(`Zone: ${filters.zone}`);
+      }
+      if (filters.search) {
+        filterInfo.push(`Search: ${filters.search}`);
+      }
+      if (filterInfo.length > 0) {
+        doc.text(`Filters Applied: ${filterInfo.join(' | ')}`, pageWidth / 2, 28, { align: 'center' });
+      }
+      
+      // Report metadata - Centered
+      const reportDate = new Date().toLocaleString();
+      doc.text(`Generated on: ${reportDate}`, pageWidth / 2, 33, { align: 'center' });
+      doc.text(`Total Records: ${filteredRegistrations.length}`, pageWidth / 2, 38, { align: 'center' });
+      
+      // Table data
+      const tableData = filteredRegistrations.map((reg, index) => [
+        index + 1,
+        reg.fullName || 'N/A',
+        reg.phone || 'N/A',
+        reg.institutionName || 'N/A',
+        reg.institutionPlace || 'N/A',
+        reg.institutionZone || 'N/A',
+        new Date(reg.createdAt).toLocaleDateString() || 'N/A'
+      ]);
+
+      // Auto table (v3+ API)
+      const autoTableModule = await import('jspdf-autotable');
+      const autoTableFn = autoTableModule.default || autoTableModule.autoTable;
+      
+      // Calculate optimal table width (use 95% of page width for better fit)
+      const tableWidth = pageWidth * 0.95;
+      const tableMargin = (pageWidth - tableWidth) / 2; // Center the table
+      
+      autoTableFn(doc, {
+        startY: 45,
+        head: [['#', 'Full Name', 'Phone', 'Institution', 'Place', 'Zone', 'Date']],
+        body: tableData,
+        theme: 'striped',
+        showHead: 'firstPage', // Show header only on first page
+        tableWidth: tableWidth, // Use calculated width
+        headStyles: {
+          fillColor: [0, 0, 0], // Black header background
+          textColor: [255, 255, 255], // White text
+          fontStyle: 'bold',
+          fontSize: 10,
+          halign: 'center' // Center align header text
+        },
+        bodyStyles: {
+          fontSize: 9,
+          textColor: [0, 0, 0] // Black text
+        },
+        alternateRowStyles: {
+          fillColor: [240, 240, 240] // Light gray for alternate rows
+        },
+        columnStyles: {
+          0: { cellWidth: 'auto', halign: 'center' }, // # column - auto width, centered
+          1: { cellWidth: 'auto', halign: 'left' }, // Full Name - auto width
+          2: { cellWidth: 'auto', halign: 'left' }, // Phone - auto width
+          3: { cellWidth: 'auto', halign: 'left' }, // Institution - auto width
+          4: { cellWidth: 'auto', halign: 'left' }, // Place - auto width
+          5: { cellWidth: 'auto', halign: 'center' }, // Zone - auto width, centered
+          6: { cellWidth: 'auto', halign: 'center' }  // Date - auto width, centered
+        },
+        margin: { top: 45, left: tableMargin, right: tableMargin },
+        styles: {
+          overflow: 'linebreak',
+          cellPadding: 3
+        }
+      });
+
+      // Footer
+      const pageCount = doc.internal.getNumberOfPages();
+      for (let i = 1; i <= pageCount; i++) {
+        doc.setPage(i);
+        doc.setFontSize(8);
+        doc.setTextColor(0, 0, 0); // Black color
+        doc.text(
+          `Page ${i} of ${pageCount} - Twalaba Conference Registration System`,
+          pageWidth / 2,
+          doc.internal.pageSize.getHeight() - 10,
+          { align: 'center' }
+        );
+      }
+
+      // Generate filename
+      let filename = 'registrations';
+      if (filters.zone !== 'All') {
+        filename += `_${filters.zone.replace(/\s+/g, '_')}`;
+      }
+      if (filters.search) {
+        filename += `_search_${filters.search.substring(0, 10).replace(/\s+/g, '_')}`;
+      }
+      filename += `_${new Date().toISOString().split('T')[0]}.pdf`;
+
+      // Save PDF
+      doc.save(filename);
+    } catch (error) {
+      console.error('Error generating PDF:', error);
+      alert('Failed to generate PDF. Please try again.');
+    }
+  };
+
   
 
   const openEdit = (reg) => {
@@ -115,13 +241,19 @@ export default function AdminPage() {
   };
 
   const filteredRegistrations = useMemo(() => {
-    return registrations.filter((reg) => {
-      const matchesSearch =
-        reg.fullName.toLowerCase().includes(filters.search.toLowerCase()) ||
-        reg.phone.includes(filters.search) ||
-        reg.institutionName.toLowerCase().includes(filters.search.toLowerCase()) ||
-        reg.institutionPlace.toLowerCase().includes(filters.search.toLowerCase());
+    const list = Array.isArray(registrations) ? registrations : [];
+    return list.filter((reg) => {
+      // Search filter: if search is empty, match all; otherwise check all fields
+      const searchTerm = filters.search.trim().toLowerCase();
+      const matchesSearch = searchTerm === '' ||
+        (reg.fullName?.toLowerCase().includes(searchTerm) ||
+         reg.phone?.includes(filters.search) ||
+         reg.institutionName?.toLowerCase().includes(searchTerm) ||
+         reg.institutionPlace?.toLowerCase().includes(searchTerm));
+      
+      // Zone filter: if 'All' is selected, match all; otherwise match exact zone
       const matchesZone = filters.zone === 'All' || reg.institutionZone === filters.zone;
+      
       return matchesSearch && matchesZone;
     });
   }, [registrations, filters]);
@@ -230,9 +362,22 @@ export default function AdminPage() {
             >
               Clear Filters
             </button>
+            <button
+              onClick={exportToPDF}
+              disabled={filteredRegistrations.length === 0}
+              className="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 disabled:from-gray-400 disabled:to-gray-500 disabled:cursor-not-allowed text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 transform hover:scale-105 whitespace-nowrap flex items-center gap-2"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Export PDF
+            </button>
           </div>
           <p className="text-sm text-gray-600 mt-2">
             Showing {filteredRegistrations.length} of {registrations.length} registrations
+            {filteredRegistrations.length > 0 && (
+              <span className="ml-2 text-green-600 font-semibold">• Ready to export</span>
+            )}
           </p>
         </div>
 
