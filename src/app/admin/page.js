@@ -183,6 +183,63 @@ export default function AdminPage() {
     }
   };
 
+  const exportToCSV = () => {
+    if (filteredRegistrations.length === 0) {
+      alert('No data to export. Please apply filters to get registrations.');
+      return;
+    }
+
+    try {
+      // CSV Headers
+      const headers = ['#', 'Full Name', 'Phone', 'Institution', 'Place', 'Zone', 'Date'];
+      
+      // Convert data to CSV rows
+      const csvRows = [
+        headers.join(','),
+        ...filteredRegistrations.map((reg, index) => {
+          const row = [
+            index + 1,
+            `"${(reg.fullName || 'N/A').replace(/"/g, '""')}"`,
+            `"${(reg.phone || 'N/A').replace(/"/g, '""')}"`,
+            `"${(reg.institutionName || 'N/A').replace(/"/g, '""')}"`,
+            `"${(reg.institutionPlace || 'N/A').replace(/"/g, '""')}"`,
+            `"${(reg.institutionZone || 'N/A').replace(/"/g, '""')}"`,
+            `"${new Date(reg.createdAt).toLocaleDateString() || 'N/A'}"`
+          ];
+          return row.join(',');
+        })
+      ];
+
+      // Combine all rows
+      const csvContent = csvRows.join('\n');
+
+      // Generate filename
+      let filename = 'registrations';
+      if (filters.zone !== 'All') {
+        filename += `_${filters.zone.replace(/\s+/g, '_')}`;
+      }
+      if (filters.search) {
+        filename += `_search_${filters.search.substring(0, 10).replace(/\s+/g, '_')}`;
+      }
+      filename += `_${new Date().toISOString().split('T')[0]}.csv`;
+
+      // Create blob and download
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      
+      link.setAttribute('href', url);
+      link.setAttribute('download', filename);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (error) {
+      console.error('Error generating CSV:', error);
+      alert('Failed to generate CSV. Please try again.');
+    }
+  };
+
   
 
   const openEdit = (reg) => {
@@ -362,16 +419,28 @@ export default function AdminPage() {
             >
               Clear Filters
             </button>
-            <button
-              onClick={exportToPDF}
-              disabled={filteredRegistrations.length === 0}
-              className="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 disabled:from-gray-400 disabled:to-gray-500 disabled:cursor-not-allowed text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 transform hover:scale-105 whitespace-nowrap flex items-center gap-2"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              Export PDF
-            </button>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={exportToPDF}
+                disabled={filteredRegistrations.length === 0}
+                className="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 disabled:from-gray-400 disabled:to-gray-500 disabled:cursor-not-allowed text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 transform hover:scale-105 whitespace-nowrap flex items-center gap-2"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Export PDF
+              </button>
+              <button
+                onClick={exportToCSV}
+                disabled={filteredRegistrations.length === 0}
+                className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:from-gray-400 disabled:to-gray-500 disabled:cursor-not-allowed text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 transform hover:scale-105 whitespace-nowrap flex items-center gap-2"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Export CSV
+              </button>
+            </div>
           </div>
           <p className="text-sm text-gray-600 mt-2">
             Showing {filteredRegistrations.length} of {registrations.length} registrations
